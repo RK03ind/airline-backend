@@ -6,6 +6,8 @@ from datetime import datetime, timedelta, date
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 from typing import List
+from typing import Optional
+from sqlalchemy import func
 
 import models
 import schemas
@@ -74,7 +76,7 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
 # --- API ROUTES ---
 
 
-@app.post("/token", response_model=schemas.Token)
+@app.post("/api/token", response_model=schemas.Token)
 def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     user = db.query(models.Customer).filter(
         models.Customer.username == form_data.username).first()
@@ -224,6 +226,10 @@ def cancel_booking(reservation_id: int, current_user: models.Customer = Depends(
     if not reservation:
         raise HTTPException(status_code=404, detail="Reservation not found")
 
+    if reservation.payment_status == "Paid":
+        raise HTTPException(
+            status_code=400, detail="Cannot cancel an already paid reservation")
+
     if reservation.status == "Cancelled":
         raise HTTPException(
             status_code=400, detail="Reservation is already cancelled")
@@ -245,3 +251,31 @@ def cancel_booking(reservation_id: int, current_user: models.Customer = Depends(
     db.refresh(reservation)
 
     return reservation
+
+
+@app.get("/api/flights/search", response_model=List[schemas.FlightOut])
+def search_flights(
+    source: Optional[str] = None,
+    destination: Optional[str] = None,
+    flight_date: Optional[date] = None,
+    max_price: Optional[float] = None,
+    db: Session = Depends(get_db)
+):
+    # Start with all available flights
+    query = db.query(models.Flight).filter(models.Flight.available_seats > 0)
+
+    # Apply filters dynamically if provided
+    if source:
+        query = query.filter(models.Flight.source.ilike(f"%{source}%"))
+    if destination:
+        query = query.filter(
+            models.Flight.destination.ilike(f"%{destination}%"))
+    if flight_date:
+        # Cast the datetime column to a date for exact day matching
+        # Note: Replace 'departure_time' if your models.Flight uses a different column name
+        query = query.filter(models.Flight.date == flight_date)
+
+    if max_price:
+        query = query.filter(models.Flight.ticket_price <= max_price)
+
+    return query.all()

@@ -25,6 +25,13 @@ class PassengerOut(PassengerBase):
 # --- FLIGHT SCHEMAS ---
 
 
+class AirlineOut(BaseModel):
+    name: str
+
+    class Config:
+        from_attributes = True
+
+
 class FlightOut(BaseModel):
     flight_id: int
     source: str
@@ -35,6 +42,8 @@ class FlightOut(BaseModel):
     ticket_price: float
     status: str
     model_config = {"from_attributes": True}
+    airline: Optional[AirlineOut] = None
+
 
 # --- BOOKING/RESERVATION SCHEMAS ---
 
