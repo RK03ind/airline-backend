@@ -226,15 +226,18 @@ def cancel_booking(reservation_id: int, current_user: models.Customer = Depends(
     if not reservation:
         raise HTTPException(status_code=404, detail="Reservation not found")
 
-    if reservation.payment_status == "Paid":
-        raise HTTPException(
-            status_code=400, detail="Cannot cancel an already paid reservation")
-
     if reservation.status == "Cancelled":
         raise HTTPException(
             status_code=400, detail="Reservation is already cancelled")
 
-    # Update reservation status
+    # --- NEW PAYMENT STATUS LOGIC ---
+    if reservation.payment_status == "Paid":
+        reservation.payment_status = "Refunded"
+    elif reservation.payment_status == "Pending":
+        reservation.payment_status = "Failed"
+    # --------------------------------
+
+    # Update overall reservation status
     reservation.status = "Cancelled"
 
     # Calculate how many seats to add back
